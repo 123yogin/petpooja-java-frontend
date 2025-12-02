@@ -15,6 +15,14 @@ export default function Tables() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [qrCodeModal, setQrCodeModal] = useState(false);
   const [selectedTableQr, setSelectedTableQr] = useState(null);
+  const [showMergeModal, setShowMergeModal] = useState(false);
+  const [showSplitModal, setShowSplitModal] = useState(false);
+  const [selectedTablesForMerge, setSelectedTablesForMerge] = useState([]);
+  const [targetTableForMerge, setTargetTableForMerge] = useState("");
+  const [sourceTableForSplit, setSourceTableForSplit] = useState("");
+  const [targetTableForSplit, setTargetTableForSplit] = useState("");
+  const [splitTableOrders, setSplitTableOrders] = useState([]);
+  const [selectedOrdersForSplit, setSelectedOrdersForSplit] = useState([]);
 
   const loadTables = async () => {
     try {
@@ -133,6 +141,87 @@ export default function Tables() {
     }
   };
 
+  const handleMergeTables = async () => {
+    if (!targetTableForMerge || selectedTablesForMerge.length === 0) {
+      toast.error("Please select target table and at least one source table");
+      return;
+    }
+
+    try {
+      const res = await API.post("/tables/merge", {
+        targetTableId: targetTableForMerge,
+        sourceTableIds: selectedTablesForMerge,
+      });
+
+      if (res.data.success) {
+        toast.success(res.data.message);
+        setShowMergeModal(false);
+        setSelectedTablesForMerge([]);
+        setTargetTableForMerge("");
+        loadTables();
+      } else {
+        toast.error(res.data.error || "Failed to merge tables");
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.error || "Failed to merge tables");
+    }
+  };
+
+  const handleSplitTable = async () => {
+    if (!sourceTableForSplit || !targetTableForSplit || selectedOrdersForSplit.length === 0) {
+      toast.error("Please select source table, target table, and at least one order");
+      return;
+    }
+
+    try {
+      const res = await API.post("/tables/split", {
+        sourceTableId: sourceTableForSplit,
+        targetTableId: targetTableForSplit,
+        orderIds: selectedOrdersForSplit,
+      });
+
+      if (res.data.success) {
+        toast.success(res.data.message);
+        setShowSplitModal(false);
+        setSourceTableForSplit("");
+        setTargetTableForSplit("");
+        setSelectedOrdersForSplit([]);
+        setSplitTableOrders([]);
+        loadTables();
+      } else {
+        toast.error(res.data.error || "Failed to split table");
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.error || "Failed to split table");
+    }
+  };
+
+  const loadTableOrdersForSplit = async (tableId) => {
+    try {
+      const res = await API.get(`/tables/${tableId}/orders`);
+      setSplitTableOrders(res.data);
+    } catch (err) {
+      toast.error("Failed to load table orders");
+      setSplitTableOrders([]);
+    }
+  };
+
+  const toggleTableForMerge = (tableId) => {
+    if (selectedTablesForMerge.includes(tableId)) {
+      setSelectedTablesForMerge(selectedTablesForMerge.filter(id => id !== tableId));
+    } else {
+      setSelectedTablesForMerge([...selectedTablesForMerge, tableId]);
+    }
+  };
+
+  const toggleOrderForSplit = (orderId) => {
+    if (selectedOrdersForSplit.includes(orderId)) {
+      setSelectedOrdersForSplit(selectedOrdersForSplit.filter(id => id !== orderId));
+    } else {
+      setSelectedOrdersForSplit([...selectedOrdersForSplit, orderId]);
+    }
+  };
+
   return (
     <Layout>
       <div className="space-y-8">
@@ -141,7 +230,19 @@ export default function Tables() {
           <p className="text-sm text-gray-500">Manage restaurant tables and their status</p>
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2 flex-wrap">
+          <button 
+            onClick={() => setShowMergeModal(true)} 
+            className="px-4 py-2.5 bg-white hover:bg-gray-50 text-gray-900 border border-gray-300 rounded-lg font-medium transition-colors shadow-sm"
+          >
+            Merge Tables
+          </button>
+          <button 
+            onClick={() => setShowSplitModal(true)} 
+            className="px-4 py-2.5 bg-white hover:bg-gray-50 text-gray-900 border border-gray-300 rounded-lg font-medium transition-colors shadow-sm"
+          >
+            Split Table
+          </button>
           <button onClick={() => setShowAddModal(true)} className="btn-primary">
             + Add New Table
           </button>
@@ -152,14 +253,14 @@ export default function Tables() {
           {tables.length === 0 ? (
             <p className="text-gray-500 text-center py-12 text-sm">No tables yet. Add some above!</p>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {tables.map((t) => (
                 <div
                   key={t.id}
-                  className={`p-4 rounded-lg border transition-all ${
+                  className={`card transition-all hover:shadow-md ${
                     t.occupied
-                      ? "bg-white border-gray-300"
-                      : "bg-white border-gray-100"
+                      ? "border-gray-300"
+                      : "border-gray-200"
                   }`}
                 >
                   <div className="flex items-center justify-between mb-4">
@@ -185,19 +286,19 @@ export default function Tables() {
                   <div className="flex gap-2 flex-wrap">
                     <button
                       onClick={() => viewTableDetails(t)}
-                      className="flex-1 btn-primary text-sm"
+                      className="flex-1 btn-primary text-sm py-2"
                     >
                       View Details
                     </button>
                     <button
                       onClick={() => toggleOccupied(t)}
-                      className="px-3 py-2 bg-white hover:bg-gray-50 border border-gray-200 text-gray-600 hover:text-gray-900 rounded-lg text-sm font-medium transition-colors"
+                      className="px-3 py-2 bg-white hover:bg-gray-50 border border-gray-300 text-gray-700 hover:text-gray-900 rounded-lg text-sm font-medium transition-colors"
                     >
                       {t.occupied ? "Vacate" : "Occupy"}
                     </button>
                     <button
                       onClick={() => deleteTable(t.id)}
-                      className="px-3 py-2 bg-white hover:bg-gray-50 border border-gray-200 text-gray-600 hover:text-gray-900 rounded-lg text-sm font-medium transition-colors"
+                      className="px-3 py-2 bg-white hover:bg-gray-50 border border-gray-300 text-gray-700 hover:text-gray-900 rounded-lg text-sm font-medium transition-colors"
                     >
                       Delete
                     </button>
@@ -342,7 +443,7 @@ export default function Tables() {
               <div className="flex gap-2">
                 <button
                   onClick={() => downloadQrCode(selectedTableQr.tableId, selectedTableQr.tableNumber)}
-                  className="flex-1 bg-black text-white py-2 rounded hover:bg-gray-900"
+                  className="flex-1 btn-primary py-2.5"
                 >
                   Download
                 </button>
@@ -351,7 +452,7 @@ export default function Tables() {
                     setQrCodeModal(false);
                     setSelectedTableQr(null);
                   }}
-                  className="flex-1 bg-gray-300 text-gray-800 py-2 rounded hover:bg-gray-400"
+                  className="flex-1 px-4 py-2.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded-lg hover:border-gray-400 font-medium transition-colors"
                 >
                   Close
                 </button>
@@ -433,12 +534,286 @@ export default function Tables() {
                         setCapacity("");
                         setLocation("");
                       }}
-                      className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300"
+                      className="px-4 py-2.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded-lg hover:border-gray-400 font-medium transition-colors"
                     >
                       Cancel
                     </button>
                   </div>
                 </form>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Merge Tables Modal */}
+        {showMergeModal && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-lg max-w-3xl w-full max-h-[90vh] overflow-y-auto">
+              <div className="p-6">
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-xl font-semibold text-gray-900">Merge Tables</h2>
+                  <button
+                    onClick={() => {
+                      setShowMergeModal(false);
+                      setSelectedTablesForMerge([]);
+                      setTargetTableForMerge("");
+                    }}
+                    className="text-gray-400 hover:text-gray-600"
+                  >
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Select Target Table (where orders will be merged)
+                    </label>
+                    <select
+                      className="input-field"
+                      value={targetTableForMerge}
+                      onChange={(e) => setTargetTableForMerge(e.target.value)}
+                    >
+                      <option value="">Select target table...</option>
+                      {tables.map((table) => (
+                        <option key={table.id} value={table.id}>
+                          {table.tableNumber} {table.occupied ? "(Occupied)" : "(Available)"}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Select Source Tables (orders from these will be moved)
+                    </label>
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-2 max-h-64 overflow-y-auto p-2 border border-gray-200 rounded-lg bg-gray-50">
+                      {tables
+                        .filter((table) => table.id !== targetTableForMerge)
+                        .map((table) => (
+                          <label
+                            key={table.id}
+                            className={`flex items-center p-3 rounded-lg border cursor-pointer transition-colors ${
+                              selectedTablesForMerge.includes(table.id)
+                                ? "bg-gray-900 border-gray-900 text-white"
+                                : "bg-white border-gray-300 hover:border-gray-400"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selectedTablesForMerge.includes(table.id)}
+                              onChange={() => toggleTableForMerge(table.id)}
+                              className="mr-2"
+                            />
+                            <div>
+                              <span className={`font-medium ${selectedTablesForMerge.includes(table.id) ? "text-white" : "text-gray-900"}`}>
+                                {table.tableNumber}
+                              </span>
+                              {table.occupied && (
+                                <span className={`ml-2 text-xs ${selectedTablesForMerge.includes(table.id) ? "text-gray-300" : "text-gray-500"}`}>
+                                  (Occupied)
+                                </span>
+                              )}
+                            </div>
+                          </label>
+                        ))}
+                    </div>
+                    {tables.filter((table) => table.id !== targetTableForMerge).length === 0 && (
+                      <p className="text-sm text-gray-500 mt-2">No other tables available</p>
+                    )}
+                  </div>
+
+                  <div className="flex gap-2 pt-4">
+                    <button
+                      onClick={handleMergeTables}
+                      className="btn-primary flex-1"
+                      disabled={!targetTableForMerge || selectedTablesForMerge.length === 0}
+                    >
+                      Merge Tables
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMergeModal(false);
+                        setSelectedTablesForMerge([]);
+                        setTargetTableForMerge("");
+                      }}
+                      className="px-4 py-2.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded-lg hover:border-gray-400 font-medium transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Split Table Modal */}
+        {showSplitModal && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto">
+              <div className="p-6">
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-xl font-semibold text-gray-900">Split Table</h2>
+                  <button
+                    onClick={() => {
+                      setShowSplitModal(false);
+                      setSourceTableForSplit("");
+                      setTargetTableForSplit("");
+                      setSelectedOrdersForSplit([]);
+                      setSplitTableOrders([]);
+                    }}
+                    className="text-gray-400 hover:text-gray-600"
+                  >
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Source Table (select orders from)
+                      </label>
+                      <select
+                        className="input-field"
+                        value={sourceTableForSplit}
+                        onChange={async (e) => {
+                          setSourceTableForSplit(e.target.value);
+                          setSelectedOrdersForSplit([]);
+                          if (e.target.value) {
+                            await loadTableOrdersForSplit(e.target.value);
+                          } else {
+                            setSplitTableOrders([]);
+                          }
+                        }}
+                      >
+                        <option value="">Select source table...</option>
+                        {tables
+                          .filter((table) => table.occupied)
+                          .map((table) => (
+                            <option key={table.id} value={table.id}>
+                              {table.tableNumber}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Target Table (move orders to)
+                      </label>
+                      <select
+                        className="input-field"
+                        value={targetTableForSplit}
+                        onChange={(e) => setTargetTableForSplit(e.target.value)}
+                      >
+                        <option value="">Select target table...</option>
+                        {tables
+                          .filter((table) => table.id !== sourceTableForSplit)
+                          .map((table) => (
+                            <option key={table.id} value={table.id}>
+                              {table.tableNumber} {table.occupied ? "(Occupied)" : "(Available)"}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {sourceTableForSplit && splitTableOrders.length > 0 && (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Select Orders to Move ({selectedOrdersForSplit.length} selected)
+                      </label>
+                      <div className="max-h-64 overflow-y-auto border border-gray-200 rounded-lg p-2 bg-gray-50">
+                        {splitTableOrders.map((order) => (
+                          <label
+                            key={order.id}
+                            className={`flex items-start p-3 rounded-lg border mb-2 cursor-pointer transition-colors ${
+                              selectedOrdersForSplit.includes(order.id)
+                                ? "bg-gray-900 border-gray-900 text-white"
+                                : "bg-white border-gray-300 hover:border-gray-400"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selectedOrdersForSplit.includes(order.id)}
+                              onChange={() => toggleOrderForSplit(order.id)}
+                              className="mt-1 mr-3"
+                            />
+                            <div className="flex-1">
+                              <div className="flex justify-between items-start">
+                                <div>
+                                  <p className={`font-medium ${selectedOrdersForSplit.includes(order.id) ? "text-white" : "text-gray-900"}`}>
+                                    Order {order.id.substring(0, 8)}...
+                                  </p>
+                                  <p className={`text-xs mt-1 ${selectedOrdersForSplit.includes(order.id) ? "text-gray-300" : "text-gray-500"}`}>
+                                    Status: <span className="font-medium">{order.status}</span>
+                                  </p>
+                                  <p className={`text-xs ${selectedOrdersForSplit.includes(order.id) ? "text-gray-300" : "text-gray-500"}`}>
+                                    {order.createdAt
+                                      ? new Date(order.createdAt).toLocaleString()
+                                      : ""}
+                                  </p>
+                                  {order.items && order.items.length > 0 && (
+                                    <p className={`text-xs mt-1 ${selectedOrdersForSplit.includes(order.id) ? "text-gray-300" : "text-gray-600"}`}>
+                                      {order.items.length} item{order.items.length > 1 ? "s" : ""}
+                                    </p>
+                                  )}
+                                </div>
+                                <div className="text-right">
+                                  <p className={`text-sm font-semibold ${selectedOrdersForSplit.includes(order.id) ? "text-white" : "text-gray-900"}`}>
+                                    ₹{order.totalAmount?.toFixed(2) || "0.00"}
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {sourceTableForSplit && splitTableOrders.length === 0 && (
+                    <div className="p-4 bg-gray-50 rounded-lg border border-gray-200">
+                      <p className="text-sm text-gray-500 text-center">
+                        No active orders found for this table
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="flex gap-2 pt-4">
+                    <button
+                      onClick={handleSplitTable}
+                      className="btn-primary flex-1"
+                      disabled={
+                        !sourceTableForSplit ||
+                        !targetTableForSplit ||
+                        selectedOrdersForSplit.length === 0
+                      }
+                    >
+                      Split Table
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSplitModal(false);
+                        setSourceTableForSplit("");
+                        setTargetTableForSplit("");
+                        setSelectedOrdersForSplit([]);
+                        setSplitTableOrders([]);
+                      }}
+                      className="px-4 py-2.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded-lg hover:border-gray-400 font-medium transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
