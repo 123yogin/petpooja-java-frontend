@@ -1,8 +1,9 @@
 // Cognito Service for authentication
-const COGNITO_REGION = 'ap-south-1';
-const COGNITO_USER_POOL_ID = 'ap-south-1_eGnW5Jp5S';
-const COGNITO_CLIENT_ID = '7ovicjpved8vonv7dt82pudk6a';
-const COGNITO_CLIENT_SECRET = '190sh1s24q6eh4hjfhd7ve1t82m0edl0p9cvet2s54ffbsug5e7q';
+const COGNITO_REGION = import.meta.env.VITE_COGNITO_REGION || 'ap-south-1';
+const COGNITO_USER_POOL_ID = import.meta.env.VITE_COGNITO_USER_POOL_ID || '';
+const COGNITO_CLIENT_ID = import.meta.env.VITE_COGNITO_CLIENT_ID || '';
+// Never put a Cognito client secret in browser code: the backend signs requests that need it.
+const COGNITO_CLIENT_SECRET = '';
 
 // Helper to compute secret hash
 function computeSecretHash(username) {
